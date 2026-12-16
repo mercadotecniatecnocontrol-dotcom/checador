@@ -166,6 +166,21 @@
   #dlgPin.sacude { animation: sacude .4s; }
   @keyframes sacude { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
 
+  /* ---------- Checadas dobles ---------- */
+  nav .cuenta, .boton .cuenta { background: var(--rojo); color: #fff; border-radius: 999px; padding: 0 .5rem; font-size: .85rem; line-height: 1.4; }
+  nav .cuenta:empty, .boton .cuenta:empty { display: none; }
+  .chip.ausencia { background: #E8E3F7; color: #4B3A8F; }
+  #dlgDobles { width: min(760px, 96vw); }
+  #dlgDobles .dlg-cuerpo { max-height: 62vh; overflow-y: auto; }
+  .doble-g { border: 1px solid var(--linea); border-radius: var(--r-m); padding: .8rem 1rem; display: grid; gap: .6rem; }
+  .doble-g .cab { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .doble { display: grid; grid-template-columns: auto 1fr auto; gap: .7rem; align-items: center; background: var(--rojo-suave); border-radius: var(--r-s); padding: .5rem .7rem; }
+  .doble .hr { font-family: var(--cond); font-weight: 600; font-size: 1.1rem; color: var(--rojo-texto); white-space: nowrap; }
+  .doble input { height: 38px; border: 1px solid var(--linea); border-radius: var(--r-s); padding: 0 .6rem; background: #fff; min-width: 0; }
+  .doble .boton { height: 38px; background: var(--rojo-texto); border-color: var(--rojo-texto); }
+  .doble.lista { background: var(--verde-suave); }
+  @media (max-width: 700px) { .doble { grid-template-columns: 1fr; } }
+
   .toast { position: fixed; right: 1.2rem; bottom: 1.2rem; background: var(--navy); color: #fff; padding: .85rem 1.2rem; border-radius: var(--r-m); box-shadow: 0 12px 30px rgba(0,0,0,.2); animation: toast .35s ease-out; z-index: 50; max-width: 380px; }
   .toast.mal { background: var(--rojo-texto); }
   @keyframes toast { from { transform: translateY(20px); opacity: 0; } }
@@ -201,6 +216,12 @@
       </button>
       <button role="tab" aria-selected="false" data-vista="personas">
         <svg class="icono" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M17 11a3 3 0 1 0 0-6"/><path d="M22 21a6 6 0 0 0-4-5.6"/></svg>Personas
+      </button>
+      <button role="tab" aria-selected="false" data-vista="dobles">
+        <svg class="icono" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>Checadas dobles <span class="cuenta" id="nDobles"></span>
+      </button>
+      <button role="tab" aria-selected="false" data-vista="ausencias">
+        <svg class="icono" viewBox="0 0 24 24"><path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M17 7l1.4-1.4M19 12h2"/><path d="M8 12a4 4 0 0 1 8 0"/><path d="M3 18h18M6 21h12"/></svg>Vacaciones y permisos
       </button>
     </nav>
     <div class="sync" id="sync" title=""><i></i><span>Revisando checador…</span></div>
@@ -323,6 +344,65 @@
       </table>
     </div>
   </section>
+  <!-- ================= CHECADAS DOBLES ================= -->
+  <section class="vista" id="v-dobles" hidden>
+    <div class="encabezado">
+      <div>
+        <h1>Checadas dobles</h1>
+        <p class="ayuda">Misma persona, otra checada dentro de 10 minutos (por ejemplo, checó dos veces por accidente y salía «en su hora de comida»). Se conserva la primera. Cada checada que elimines necesita un comentario. No se borra: queda guardada con el comentario, quién la eliminó y cuándo, pero deja de contar para la comida, el saldo y los reportes.</p>
+      </div>
+      <div class="controles">
+        <label class="campo"><span class="etq">Del</span><input type="date" id="dDesde"></label>
+        <label class="campo"><span class="etq">al</span><input type="date" id="dHasta"></label>
+        <button class="boton" id="dVer" type="button">Buscar</button>
+      </div>
+    </div>
+    <div class="controles" style="margin-bottom:1rem">
+      <label class="campo"><span class="etq">Tu nombre *</span><input type="text" id="doblesPor" autocomplete="name" size="24"></label>
+      <button class="boton" type="button" id="doblesTodas" hidden>Eliminar las que tienen comentario</button>
+    </div>
+    <p class="error" id="errDobles" style="margin-bottom:1rem"></p>
+    <div id="doblesLista" style="display:grid;gap:.8rem"></div>
+  </section>
+
+  <!-- ================= VACACIONES Y PERMISOS ================= -->
+  <section class="vista" id="v-ausencias" hidden>
+    <div class="encabezado">
+      <div>
+        <h1>Vacaciones y permisos</h1>
+        <p class="ayuda">Registra vacaciones, incapacidades, permisos, faltas justificadas y días festivos. Esos días <b>no cuentan como falta</b> ni como horas que debía trabajar, y en el Excel salen en ámbar con su clave (V, I, P, PS, J, F). Si la persona checa ese día, sus checadas se toman normal.</p>
+      </div>
+    </div>
+    <form id="formAus" class="tabla-env" style="padding:1.1rem 1.2rem;display:grid;gap:.8rem;margin-bottom:1.2rem">
+      <div class="controles">
+        <label class="campo"><svg class="icono" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/></svg>
+          <select id="aPersona" aria-label="Persona"><option value="">Elige a la persona…</option></select></label>
+        <label class="campo"><select id="aTipo" aria-label="Tipo">
+          <option value="VACACIONES">Vacaciones</option>
+          <option value="INCAPACIDAD">Incapacidad</option>
+          <option value="PERMISO_CON_GOCE">Permiso con goce</option>
+          <option value="PERMISO_SIN_GOCE">Permiso sin goce</option>
+          <option value="FALTA_JUSTIFICADA">Falta justificada</option>
+          <option value="DIA_FESTIVO">Día festivo (todos)</option>
+        </select></label>
+        <label class="campo"><span class="etq">Del</span><input type="date" id="aDesde" required></label>
+        <label class="campo"><span class="etq">al</span><input type="date" id="aHasta" required></label>
+      </div>
+      <div class="controles">
+        <label class="campo" style="flex:1;min-width:240px"><input type="text" id="aComentario" maxlength="500" placeholder="Comentario (ej. folio IMSS, motivo del permiso)" style="width:100%"></label>
+        <label class="campo"><span class="etq">Tu nombre *</span><input type="text" id="aPor" autocomplete="name" size="20"></label>
+        <button class="boton" type="submit" id="aGuardar">Registrar</button>
+      </div>
+      <p class="error" id="errAus"></p>
+    </form>
+    <div class="tabla-env">
+      <table>
+        <thead><tr><th>Persona</th><th>Tipo</th><th>Del</th><th>Al</th><th>Días</th><th>Comentario</th><th>Registró</th><th></th></tr></thead>
+        <tbody id="tbAus"><tr><td colspan="8" class="vacio">Cargando…</td></tr></tbody>
+      </table>
+    </div>
+    <p class="ayuda">Se muestran las de los últimos 2 meses en adelante.</p>
+  </section>
 </main>
 
 <!-- Persona -->
@@ -431,6 +511,8 @@
     document.querySelectorAll('nav button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
     document.querySelectorAll('.vista').forEach((v) => { v.hidden = v.id !== `v-${b.dataset.vista}`; });
     if (b.dataset.vista === 'personas') cargarPersonas();
+    if (b.dataset.vista === 'dobles') verDobles();
+    if (b.dataset.vista === 'ausencias') { if (!personas.length) cargarPersonas(); verAusencias(); }
     if (b.dataset.vista === 'historial' && !hist) verHistorial();
   }));
 
@@ -455,7 +537,7 @@
   }
 
   /* ---------- Filas de la tabla ---------- */
-  const ESTADOS = { presente: 'Está trabajando', comida: 'En su hora de comida', salio: 'Ya se fue', incompleto: 'Falta checada de salida', sin_registro: 'No ha checado' };
+  const ESTADOS = { presente: 'Está trabajando', comida: 'En su hora de comida', salio: 'Ya se fue', incompleto: 'Falta checada de salida', sin_registro: 'No ha checado', ausencia: 'Ausencia' };
   const hm = (m) => `${Math.floor(Math.abs(m) / 60)}:${String(Math.abs(m) % 60).padStart(2, '0')}`;
   function celdaSaldo(f) {
     if (f.saldo == null) {
@@ -488,7 +570,8 @@
       <td>${celdaSaldo(f)}</td>
       <td>${f.checadas.length ? `<div class="horas">${f.checadas.map((h) => `<span>${esc(h)}</span>`).join('')}</div>` : '<span class="nada">—</span>'}</td>
       <td><div class="chips">
-        <span class="chip ${f.estado === 'incompleto' ? 'tarde' : f.estado}"><i></i>${ESTADOS[f.estado]}</span>
+        ${f.estado === 'ausencia' ? `<span class="chip ausencia" title="${esc(f.ausenciaComentario || '')}"><i></i>${esc(f.ausencia)}</span>` : `<span class="chip ${f.estado === 'incompleto' ? 'tarde' : f.estado}"><i></i>${ESTADOS[f.estado]}</span>`}
+        ${f.estado !== 'ausencia' && f.ausencia ? `<span class="chip ausencia">${esc(f.ausencia)}</span>` : ''}
         ${f.retardo ? `<span class="chip tarde">Llegó ${f.minutosTarde} min tarde</span>` : ''}
         ${c && c.exceso && !c.enCurso ? `<span class="chip tarde">Comida ${c.exceso} min de más</span>` : ''}
         ${c && c.exceso && c.enCurso ? `<span class="chip tarde">Ya pasó su hora por ${c.exceso} min</span>` : ''}
@@ -512,6 +595,7 @@
     contar($('nTodas'), c.personas); contar($('nPresentes'), c.presentes); contar($('nComida'), c.comida); contar($('nRetardos'), c.retardos);
     contar($('nSalieron'), c.salieron); contar($('nSin'), c.sinRegistro);
     pintarDia(silencioso);
+    if (dia === CFG.hoy) contarDobles();
   }
   function pintarDia(marcarNuevos) {
     if (!datosDia) return;
@@ -618,10 +702,106 @@
     b.disabled = false;
   });
 
+  /* ---------- Checadas dobles ---------- */
+  const nombreRH = () => { try { return localStorage.getItem('rhNombre') || ''; } catch (e) { return ''; } };
+  const guardarNombreRH = (n) => { try { localStorage.setItem('rhNombre', n); } catch (e) { /* sin almacenamiento */ } };
+  async function contarDobles() {
+    try { const d = await json(`/api/dobles?desde=${CFG.hoy}&hasta=${CFG.hoy}`); $('nDobles').textContent = d.total || ''; } catch (e) { $('nDobles').textContent = ''; }
+  }
+  async function verDobles() {
+    if (!$('dDesde').value) $('dDesde').value = dia;
+    if (!$('dHasta').value) $('dHasta').value = dia;
+    if (!$('doblesPor').value) $('doblesPor').value = nombreRH();
+    $('errDobles').textContent = '';
+    $('doblesLista').innerHTML = '<p class="sub">Buscando checadas dobles…</p>';
+    let d; try { d = await json(`/api/dobles?desde=${$('dDesde').value}&hasta=${$('dHasta').value}`); } catch (e) { fallo(e); $('doblesLista').innerHTML = ''; return; }
+    if (d.desde === CFG.hoy && d.hasta === CFG.hoy) $('nDobles').textContent = d.total || '';
+    $('doblesTodas').hidden = !d.total;
+    $('doblesLista').innerHTML = d.grupos.length ? d.grupos.map((g) => `
+      <div class="doble-g" style="background:#fff">
+        <div class="cab"><div class="persona">${avatar(g)}<div><div class="nom">${esc(g.nombre)}</div><div class="sub">${esc(g.usuario)}${g.departamento ? ` · ${esc(g.departamento)}` : ''}</div></div></div>
+          <div class="sub">${esc(fechaLarga(g.dia))}<br>Se conserva: <b>${esc(g.conserva.hora)}</b></div></div>
+        ${g.dobles.map((x) => `<div class="doble" data-id="${esc(x.id)}">
+          <span class="hr">${esc(x.hora)} <small class="sub">(+${x.minutos} min)</small></span>
+          <input type="text" maxlength="500" placeholder="Comentario obligatorio" aria-label="Comentario de la checada de las ${esc(x.hora)}">
+          <button class="boton" type="button" data-eliminar>Eliminar</button>
+        </div>`).join('')}
+      </div>`).join('') : '<div class="tabla-env"><p class="vacio">No hay checadas dobles en estas fechas.</p></div>';
+  }
+  async function eliminarDobles(filas) {
+    $('errDobles').textContent = '';
+    const por = $('doblesPor').value.trim();
+    if (!por) { $('errDobles').textContent = 'Escribe tu nombre.'; $('doblesPor').focus(); return; }
+    if (!filas.length) { $('errDobles').textContent = 'Escribe el comentario en las checadas que quieras eliminar.'; return; }
+    const eliminar = filas.map((r) => ({ id: r.dataset.id, comentario: r.querySelector('input').value.trim(), fila: r }));
+    const sin = eliminar.find((x) => x.comentario.length < 3);
+    if (sin) { $('errDobles').textContent = 'Cada checada doble necesita un comentario.'; sin.fila.querySelector('input').focus(); return; }
+    guardarNombreRH(por);
+    filas.forEach((r) => r.querySelectorAll('button,input').forEach((x) => { x.disabled = true; }));
+    try {
+      await json('/api/dobles', { method: 'POST', body: JSON.stringify({ por, eliminar: eliminar.map(({ id, comentario }) => ({ id, comentario })) }) });
+    } catch (e) { fallo(e); filas.forEach((r) => r.querySelectorAll('button,input').forEach((x) => { x.disabled = false; })); return; }
+    toast(eliminar.length === 1 ? 'Checada eliminada' : `${eliminar.length} checadas eliminadas`);
+    await verDobles(); cargarDia(true); contarDobles(); hist = null;
+  }
+  $('dVer').addEventListener('click', verDobles);
+  $('doblesLista').addEventListener('click', (e) => { const b = e.target.closest('[data-eliminar]'); if (b) eliminarDobles([b.closest('.doble')]); });
+  $('doblesTodas').addEventListener('click', () => eliminarDobles([...$('doblesLista').querySelectorAll('.doble')].filter((r) => r.querySelector('input').value.trim())));
+
+  /* ---------- Vacaciones y permisos ---------- */
+  const diasEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
+  async function verAusencias() {
+    if (!$('aPor').value) $('aPor').value = nombreRH();
+    if (!$('aDesde').value) { $('aDesde').value = CFG.hoy; $('aHasta').value = CFG.hoy; }
+    let lista; try { lista = await json('/api/ausencias'); } catch (e) { fallo(e); return; }
+    $('tbAus').innerHTML = lista.length ? lista.map((a) => `<tr>
+      <td>${a.persona ? `<div class="persona">${avatar(a.persona)}<div><div class="nom">${esc(a.persona.nombre)}</div><div class="sub">No. ${esc(a.persona.usuario)}</div></div></div>` : '<b>Todos</b>'}</td>
+      <td><span class="chip ausencia">${esc(a.tipoTexto)}</span></td>
+      <td>${esc(fechaCorta(a.desde))}</td><td>${esc(fechaCorta(a.hasta))}</td><td>${diasEntre(a.desde, a.hasta)}</td>
+      <td>${esc(a.comentario || '')}</td><td class="sub">${esc(a.registrado_por || '')}</td>
+      <td><button class="boton sec" type="button" data-cancelar="${esc(a.id)}">Cancelar</button></td></tr>`).join('')
+      : '<tr><td colspan="8" class="vacio">No hay vacaciones ni permisos registrados.</td></tr>';
+  }
+  function llenarSelectorAus() {
+    const sel = $('aPersona'); const v = sel.value;
+    sel.innerHTML = '<option value="">Elige a la persona…</option><option value="*">Todos (solo día festivo)</option>' +
+      personas.filter((p) => !dadoDeBaja(p)).map((p) => `<option value="${esc(p.usuario_checador)}">${esc(p.nombre)} · ${esc(p.usuario_checador)}</option>`).join('');
+    sel.value = v;
+  }
+  $('aPersona').addEventListener('change', () => { if ($('aPersona').value === '*') $('aTipo').value = 'DIA_FESTIVO'; });
+  $('aTipo').addEventListener('change', () => { if ($('aTipo').value === 'DIA_FESTIVO') $('aPersona').value = '*'; else if ($('aPersona').value === '*') $('aPersona').value = ''; });
+  $('aDesde').addEventListener('change', () => { if (!$('aHasta').value || $('aHasta').value < $('aDesde').value) $('aHasta').value = $('aDesde').value; });
+  $('formAus').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('errAus').textContent = '';
+    const por = $('aPor').value.trim();
+    const persona = $('aPersona').value;
+    if (!persona) { $('errAus').textContent = 'Elige a la persona.'; return; }
+    if (!por) { $('errAus').textContent = 'Escribe tu nombre.'; return; }
+    guardarNombreRH(por);
+    $('aGuardar').disabled = true;
+    try {
+      await json('/api/ausencias', { method: 'POST', body: JSON.stringify({
+        usuario_checador: persona === '*' ? null : persona, tipo: $('aTipo').value,
+        desde: $('aDesde').value, hasta: $('aHasta').value, comentario: $('aComentario').value, por,
+      }) });
+      toast('Registrado. Esos días ya no cuentan como falta.');
+      $('aComentario').value = ''; verAusencias(); cargarDia(true); hist = null;
+    } catch (err) { if (err.message !== 'pin') $('errAus').textContent = err.message; }
+    $('aGuardar').disabled = false;
+  });
+  $('tbAus').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-cancelar]'); if (!b) return;
+    const por = $('aPor').value.trim();
+    if (!por) { $('errAus').textContent = 'Escribe tu nombre para cancelar.'; $('aPor').focus(); return; }
+    if (!confirm('¿Cancelar este registro? Esos días volverán a contar como falta si no checó.')) return;
+    try { await json('/api/ausencias', { method: 'POST', body: JSON.stringify({ cancelar: b.dataset.cancelar, por }) }); } catch (err) { fallo(err); return; }
+    toast('Registro cancelado'); verAusencias(); cargarDia(true); hist = null;
+  });
+
   /* ---------- Personas ---------- */
   async function cargarPersonas() {
     try { personas = await json('/api/personas'); } catch (e) { fallo(e); return; }
-    pintarPersonas(); llenarSelector();
+    pintarPersonas(); llenarSelector(); llenarSelectorAus();
   }
   function llenarSelector() {
     const sel = $('hPersona'); const v = sel.value;
