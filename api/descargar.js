@@ -8,7 +8,7 @@ const celda = (v) => {
   return `"${s.replace(/"/g, '""')}"`;
 };
 const fechaMx = (dia) => dia.split('-').reverse().join('/');
-const ESTADOS = { presente: 'Trabajando', comida: 'En comida', salio: 'Completo', incompleto: 'FALTA CHECADA DE SALIDA', sin_registro: 'Sin registro' };
+const ESTADOS = { presente: 'Trabajando', comida: 'En comida', salio: 'Completo', incompleto: 'FALTA CHECADA DE SALIDA', sin_registro: 'Sin registro', ausencia: 'Ausencia' };
 const METODOS = { face: 'Rostro', fingerPrint: 'Huella', card: 'Tarjeta', password: 'Contraseña' };
 const saldoTexto = (m) => (m == null ? '' : m < 0 ? `Debe ${durTexto(m)}` : m > 0 ? `A favor ${durTexto(m)}` : 'Al corriente');
 
@@ -42,13 +42,13 @@ module.exports = manejar(async (req, res) => {
         c.salida || '', c.regreso || '', f.minutosFuera || '', f.salida, durTexto(f.minutosTrabajados),
         f.minutosTarde || '', f.minutosFueraDeMas || '', f.salidaAnticipada || '',
         f.debe == null ? '' : f.debe, f.aFavor == null ? '' : f.aFavor, saldoTexto(f.saldo),
-        f.checadas.join('  '), ESTADOS[f.estado], observaciones(f)]);
+        f.checadas.join('  '), f.ausencia || ESTADOS[f.estado], [f.ausencia && f.checadas.length ? `Tenía ${f.ausencia.toLowerCase()} y checó` : '', observaciones(f)].filter(Boolean).join('; ')]);
     }
 
     // Totales por persona (para nómina)
     const porPersona = new Map();
     for (const f of filas) {
-      if (f.estado === 'sin_registro') continue;
+      if (f.estado === 'sin_registro' || f.estado === 'ausencia') continue;
       const t = porPersona.get(f.usuario) || { nombre: f.nombre, usuario: f.usuario, departamento: f.departamento, dias: 0, minutos: 0, retardos: 0, debe: 0, aFavor: 0, sinSalida: 0 };
       t.dias += 1; t.minutos += f.minutosTrabajados; t.retardos += f.retardo ? 1 : 0;
       t.debe += f.debe || 0; t.aFavor += f.aFavor || 0; t.sinSalida += f.estado === 'incompleto' ? 1 : 0;
