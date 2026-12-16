@@ -131,6 +131,7 @@ async function leerRegistros(desde, hasta, usuario) {
   for (let i = 0; ; i += 1000) {
     let q = sb().from('checador_registros')
       .select('usuario_checador, fecha_hora, metodo')
+      .eq('eliminada', false) // las checadas dobles que RH eliminó ya no cuentan
       .gte('fecha_hora', ini).lt('fecha_hora', fin);
     if (usuario) q = q.eq('usuario_checador', usuario);
     const { data, error } = await q.order('fecha_hora', { ascending: true }).order('id', { ascending: true }).range(i, i + 999);
@@ -305,6 +306,6 @@ const durTexto = (m, conSigno) => {
 };
 
 module.exports = {
-  CFG, NOMBRE_TEMPORAL, sb, manejar, leerRango, resumen, leerPersonas, vistaPersona, porNombre,
+  CFG, NOMBRE_TEMPORAL, sb, manejar, leerRango, resumen, leerPersonas, vistaPersona, porNombre, inicioDelDia,
   diaLocal, horaLocal, durTexto, esDia, etiquetaChecada, vigente, minutosEsperados, diaSemana, sumarDias, reglasDe,
 };
