@@ -8,7 +8,7 @@
 const ExcelJS = require('exceljs');
 const {
   CFG, manejar, leerRango, resumen, vistaPersona, porNombre, vigente, minutosEsperados,
-  diaSemana, sumarDias,
+  diaSemana, sumarDias, ausenciaDe, TIPOS_AUSENCIA, CLAVE_AUSENCIA,
 } = require('./_lib');
 
 const NAVY = 'FF1D2E73';
@@ -71,7 +71,7 @@ async function cargarLogo(req, wb) {
 module.exports = manejar(async (req, res) => {
   const { desde, hasta, hoy } = leerRango(req.query);
   const usuario = req.query.usuario ? String(req.query.usuario) : null;
-  const { filas, personas } = await resumen({ desde, hasta, usuario, conFaltas: false });
+  const { filas, personas, ausencias } = await resumen({ desde, hasta, usuario, conFaltas: false });
 
   const dias = [];
   for (let d = desde; d <= hasta; d = sumarDias(d, 1)) dias.push(d);
@@ -86,8 +86,11 @@ module.exports = manejar(async (req, res) => {
     .sort(porNombre);
 
   // Día laborable a evaluar: lunes a sábado, dentro de alta/baja y ya transcurrido
-  const laborable = (p, d) => diaSemana(d) !== 0 && vigente(p, d) && d <= hoy;
+  // Vacaciones, incapacidad, permisos, faltas justificadas y festivos: no son falta ni horas esperadas
+  const aus = (p, d) => (p ? ausenciaDe(ausencias, p.usuario_checador, d) : null);
+  const laborable = (p, d) => diaSemana(d) !== 0 && vigente(p, d) && d <= hoy && !aus(p, d);
   const esFalta = (p, d, f) => laborable(p, d) && !f && d < hoy;
+  const ausenciaSinChecar = (p, d, f) => !f && diaSemana(d) !== 0 && vigente(p, d) && aus(p, d);
 
   const periodo = `${desde} ~ ${hasta}`;
   const wb = new ExcelJS.Workbook();
@@ -99,7 +102,7 @@ module.exports = manejar(async (req, res) => {
   {
     const ws = wb.addWorksheet('Reporte de Turnos', { views: [{ state: 'frozen', xSplit: 3, ySplit: 5 }] });
     const cols = 3 + dias.length;
-    cabecera(ws, 'Reporte de Turnos', periodo, cols, logoId, { col: Math.min(cols, 12), texto: `1 = turno normal (L-V ${CFG.horaEntrada}–${CFG.horaSalida}, sábado ${CFG.horaSabado}–${CFG.salidaSabado}).  Verde: asistió.  Rojo: falta.  Vacío: domingo o fuera de alta/baja.` });
+    cabecera(ws, 'Reporte de Turnos', periodo, cols, logoId, { col: Math.min(cols, 12), texto: `1 = turno normal (L-V ${CFG.horaEntrada}–${CFG.horaSalida}, sábado ${CFG.horaSabado}–${CFG.salidaSabado}).  Verde: asistió.  Rojo: falta.  Ámbar: ${Object.entries(CLAVE_AUSENCIA).map(([k, v]) => `${v} = ${TIPOS_AUSENCIA[k]}`).join(', ')}.  Vacío: domingo o fuera de alta/baja.` });
     const h1 = ws.getRow(4); const h2 = ws.getRow(5);
     h1.values = ['ID', 'Nombre', 'Departamento', ...dias.map((d) => Number(d.slice(8)))];
     h2.values = ['', '', '', ...dias.map((d) => DIAS_CORTOS[diaSemana(d)])];
@@ -109,7 +112,11 @@ module.exports = manejar(async (req, res) => {
     dias.forEach((d, i) => { ws.getColumn(4 + i).width = 4.5; });
 
     for (const g of gente) {
-      const fila = ws.addRow([g.usuario, g.nombre, g.departamento || '', ...dias.map((d) => (diaSemana(d) !== 0 && vigente(g.p, d) ? 1 : null))]);
+      const fila = ws.addRow([g.usuario, g.nombre, g.departamento || '', ...dias.map((d) => {
+        if (diaSemana(d) === 0 || !vigente(g.p, d)) return null;
+        const a = aus(g.p, d);
+        return a && !porClave.get(`${d}|${g.usuario}`) ? CLAVE_AUSENCIA[a.tipo] || 'A' : 1;
+      })]);
       fila.eachCell({ includeEmpty: true }, (c, n) => {
         c.font = { name: LETRA, size: 9 }; c.border = bordes;
         if (n > 3) {
@@ -117,6 +124,7 @@ module.exports = manejar(async (req, res) => {
           const d = dias[n - 4];
           const f = porClave.get(`${d}|${g.usuario}`);
           if (f) c.fill = relleno(VERDE_SUAVE);
+          else if (ausenciaSinChecar(g.p, d, f)) c.fill = relleno(AMBAR_SUAVE);
           else if (esFalta(g.p, d, f)) c.fill = relleno(ROJO_SUAVE);
           else if (diaSemana(d) === 0) c.fill = relleno(PAPEL);
         }
@@ -128,12 +136,13 @@ module.exports = manejar(async (req, res) => {
   const stats = gente.map((g) => {
     const t = {
       normal: 0, real: 0, retCant: 0, retMin: 0, tempCant: 0, tempMin: 0, comCant: 0, comMin: 0,
-      extraLab: 0, extraFest: 0, diasNormal: 0, diasReal: 0, sinSalida: 0, faltas: 0, debe: 0, aFavor: 0,
+      extraLab: 0, extraFest: 0, diasNormal: 0, diasReal: 0, sinSalida: 0, faltas: 0, debe: 0, aFavor: 0, ausencias: {},
     };
     for (const d of dias) {
       const f = porClave.get(`${d}|${g.usuario}`);
       if (laborable(g.p, d)) { t.diasNormal += 1; t.normal += minutosEsperados(g.p, d); }
       if (esFalta(g.p, d, f)) t.faltas += 1;
+      if (ausenciaSinChecar(g.p, d, f) && d <= hoy) { const k = aus(g.p, d).tipo; t.ausencias[k] = (t.ausencias[k] || 0) + 1; }
       if (!f) continue;
       t.diasReal += 1;
       t.real += f.minutosTrabajados;
@@ -166,6 +175,7 @@ module.exports = manejar(async (req, res) => {
       const saldo = t.aFavor - t.debe;
       const notas = [];
       if (t.faltas) notas.push(`${t.faltas} falta${t.faltas > 1 ? 's' : ''}`);
+      for (const [k, n] of Object.entries(t.ausencias)) notas.push(`${TIPOS_AUSENCIA[k] || k}: ${n} día${n > 1 ? 's' : ''}`);
       if (t.sinSalida) notas.push(`${t.sinSalida} día${t.sinSalida > 1 ? 's' : ''} sin checada de salida (no se calcula su saldo)`);
       if (g.sinNombre) notas.push('Falta su nombre en la página');
       const fila = ws.addRow([g.usuario, g.nombre, g.departamento || '', hhmm(t.normal), hhmm(t.real), t.retCant, t.retMin, t.tempCant, t.tempMin,
@@ -220,6 +230,7 @@ module.exports = manejar(async (req, res) => {
         const f = porClave.get(`${d}|${g.usuario}`);
         if (f) { maximo = Math.max(maximo, f.checadas.length); return f.checadas.join('\n'); }
         if (esFalta(g.p, d, f)) return 'Falta';
+        if (ausenciaSinChecar(g.p, d, f)) return TIPOS_AUSENCIA[aus(g.p, d).tipo] || 'Ausencia';
         return '';
       }));
       fila.height = Math.max(15, 12 * maximo + 4);
@@ -230,6 +241,7 @@ module.exports = manejar(async (req, res) => {
         c.alignment = { horizontal: 'center', vertical: 'top', wrapText: true };
         c.border = bordes;
         if (c.value === 'Falta') c.fill = relleno(ROJO_SUAVE);
+        else if (ausenciaSinChecar(g.p, d, null) && !porClave.get(`${d}|${g.usuario}`)) c.fill = relleno(AMBAR_SUAVE);
         else if (diaSemana(d) === 0) c.fill = relleno(PAPEL);
       });
     }
