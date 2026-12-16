@@ -142,6 +142,35 @@ async function leerRegistros(desde, hasta, usuario) {
   return filas;
 }
 
+/* ------------------------------------------------------------- Ausencias */
+const TIPOS_AUSENCIA = {
+  VACACIONES: 'Vacaciones',
+  INCAPACIDAD: 'Incapacidad',
+  PERMISO_CON_GOCE: 'Permiso con goce',
+  PERMISO_SIN_GOCE: 'Permiso sin goce',
+  FALTA_JUSTIFICADA: 'Falta justificada',
+  DIA_FESTIVO: 'Día festivo',
+};
+const CLAVE_AUSENCIA = { VACACIONES: 'V', INCAPACIDAD: 'I', PERMISO_CON_GOCE: 'P', PERMISO_SIN_GOCE: 'PS', FALTA_JUSTIFICADA: 'J', DIA_FESTIVO: 'F' };
+
+async function leerAusencias(desde, hasta) {
+  const { data, error } = await sb().from('checador_ausencias').select('*')
+    .eq('cancelada', false).lte('desde', hasta).gte('hasta', desde).range(0, 4999);
+  if (error) throw error;
+  return data;
+}
+// Ausencia de una persona en un día (la individual gana sobre la general)
+function ausenciaDe(ausencias, usuario, dia) {
+  let general = null;
+  for (const a of ausencias) {
+    if (dia < String(a.desde).slice(0, 10) || dia > String(a.hasta).slice(0, 10)) continue;
+    if (a.usuario_checador === usuario) return a;
+    if (!a.usuario_checador) general = a;
+  }
+  return general;
+}
+const textoAusencia = (a) => (a ? TIPOS_AUSENCIA[a.tipo] || a.tipo : null);
+
 function vistaPersona(p, usuario) {
   const nombre = p && p.nombre ? p.nombre : NOMBRE_TEMPORAL + usuario;
   return {
@@ -250,7 +279,7 @@ function evaluarDia(p, dia, fechas, hoy, ahora) {
 }
 
 async function resumen({ desde, hasta, usuario, conFaltas }) {
-  const [personas, registros] = await Promise.all([leerPersonas(), leerRegistros(desde, hasta, usuario)]);
+  const [personas, registros, ausencias] = await Promise.all([leerPersonas(), leerRegistros(desde, hasta, usuario), leerAusencias(desde, hasta)]);
   const ahora = new Date();
   const hoy = diaLocal(ahora);
   const grupos = new Map();
@@ -265,7 +294,8 @@ async function resumen({ desde, hasta, usuario, conFaltas }) {
   for (const [clave, fechas] of grupos) {
     const [dia, u] = clave.split('|');
     const p = personas.get(u);
-    filas.push({ dia, ...vistaPersona(p, u), ...evaluarDia(p, dia, fechas, hoy, ahora) });
+    const a = ausenciaDe(ausencias, u, dia);
+    filas.push({ dia, ...vistaPersona(p, u), ...evaluarDia(p, dia, fechas, hoy, ahora), ausencia: textoAusencia(a) });
   }
 
   if (conFaltas && desde === hasta && diaSemana(desde) !== 0) {
@@ -274,18 +304,20 @@ async function resumen({ desde, hasta, usuario, conFaltas }) {
       if (!vigente(p, desde) || conRegistro.has(p.usuario_checador)) continue;
       if (usuario && p.usuario_checador !== usuario) continue;
       const r = reglasDe(p, desde);
+      const a = ausenciaDe(ausencias, p.usuario_checador, desde);
       filas.push({
         dia: desde, ...vistaPersona(p, p.usuario_checador),
         horario: `${r.entrada} a ${r.salida}`, horaEntrada: r.entrada, tipoDia: r.tipo,
         checadas: [], entrada: null, salida: null, comida: null, sinComida: false, minutosFuera: 0, minutosFueraDeMas: 0,
         minutosTrabajados: 0, retardo: false, minutosTarde: 0, salidaAnticipada: 0, minutosExtra: 0,
-        debe: null, aFavor: null, saldo: null, estado: 'sin_registro',
+        debe: null, aFavor: null, saldo: null, estado: a ? 'ausencia' : 'sin_registro',
+        ausencia: textoAusencia(a), ausenciaComentario: a ? a.comentario : null,
       });
     }
   }
 
   filas.sort((a, b) => (a.dia === b.dia ? porNombre(a, b) : a.dia < b.dia ? 1 : -1));
-  return { filas, registros, personas };
+  return { filas, registros, personas, ausencias };
 }
 
 // Qué es cada checada según su lugar en el día
@@ -307,5 +339,6 @@ const durTexto = (m, conSigno) => {
 
 module.exports = {
   CFG, NOMBRE_TEMPORAL, sb, manejar, leerRango, resumen, leerPersonas, vistaPersona, porNombre, inicioDelDia,
+  TIPOS_AUSENCIA, CLAVE_AUSENCIA, leerAusencias, ausenciaDe, textoAusencia,
   diaLocal, horaLocal, durTexto, esDia, etiquetaChecada, vigente, minutosEsperados, diaSemana, sumarDias, reglasDe,
 };
