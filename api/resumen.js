@@ -15,6 +15,7 @@ module.exports = manejar(async (req, res) => {
     retardos: cuenta((f) => f.retardo),
     salieron: cuenta((f) => f.estado === 'salio'),
     sinRegistro: cuenta((f) => f.estado === 'sin_registro'),
+    ausencias: cuenta((f) => f.estado === 'ausencia'),
     incompletos: cuenta((f) => f.estado === 'incompleto'),
     comidasExcedidas: cuenta((f) => f.comida && f.comida.exceso > 0 && !f.comida.enCurso),
     sinComida: cuenta((f) => f.sinComida),
